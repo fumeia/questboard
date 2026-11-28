@@ -138,16 +138,18 @@ fun AddQuestDialog(app: QuestboardApp, quadrant: String, onDone: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var quad by remember { mutableStateOf(quadrant) }
     var due by remember { mutableStateOf<String?>(null) }
-    val submit = { if (app.store.addQuest(title, quad, due = due?.let { jobj("date" to it) }) != null) onDone() }
+    var scheduled by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    val submit = { if (app.store.addQuest(title, quad, scheduled = scheduled, due = due?.let { jobj("date" to it) }) != null) onDone() }
     AlertDialog(
         onDismissRequest = onDone, containerColor = C.surface,
         title = { Text("New quest") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it }, singleLine = true, placeholder = { Text("What needs doing?") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }))
                 QuadrantChips(quad) { quad = it }
                 DueChips(due) { due = it }
+                ScheduleChips("new", scheduled) { scheduled = it }
             }
         },
         confirmButton = { TextButton(onClick = submit) { Text("Add") } },
@@ -239,7 +241,7 @@ fun QuestSheet(app: QuestboardApp, id: String, v: Int, now: Long, onClose: () ->
             QuadrantChips(q.str("quadrant")) { s.updateQuest(id, mapOf("quadrant" to it)) }
             GoalChips(app, q)
             DueChips(q.optJSONObject("due")?.str("date")?.ifEmpty { null }) { d -> s.updateQuest(id, mapOf("due" to d?.let { jobj("date" to it) })) }
-            ScheduleChips(app, q)
+            ScheduleChips(id, q.optJSONObject("scheduled")) { s.updateQuest(id, mapOf("scheduled" to it)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 // one tap; "Undo" shows for a few seconds (and Recently deleted keeps it 30 days)
                 Pill("Delete", Color.Transparent, C.red) {
@@ -346,31 +348,44 @@ fun RecentlyDeletedDialog(app: QuestboardApp, v: Int, onClose: () -> Unit) {
 }
 
 /**
- * Put a quest into the calendar in two taps: when (now, in 15 / 30 min, in 1 h, or a typed time today), then how long
- * (15 min to 2 h, or typed minutes). Shows where it is scheduled now, with Clear.
+ * Put a quest into the calendar: when (now, in 15 / 30 min, in 1 h, a typed time today, or "Schedule…" = the date picker
+ * and then the time picker, for any day ahead), then how long (15 min to 2 h, or typed minutes). Shows where it is
+ * scheduled now, with Clear. Used in the quest sheet and in the New quest dialog (key = quest id or "new").
  */
 @Composable
-fun ScheduleChips(app: QuestboardApp, q: org.json.JSONObject) {
-    val s = app.store
-    val id = q.str("id")
-    var start by remember(id) { mutableStateOf<LocalDateTime?>(null) }  // picked start, waiting for the length
-    var time by remember(id) { mutableStateOf("") }
-    var mins by remember(id) { mutableStateOf("") }
-    val sc = q.optJSONObject("scheduled")
+fun ScheduleChips(key: String, current: org.json.JSONObject?, onSet: (org.json.JSONObject?) -> Unit) {
+    val ctx = LocalContext.current
+    var start by remember(key) { mutableStateOf<LocalDateTime?>(null) }  // picked start, waiting for the length
+    var time by remember(key) { mutableStateOf("") }
+    var mins by remember(key) { mutableStateOf("") }
     fun plan(at: LocalDateTime, minutes: Int) {
-        s.updateQuest(id, mapOf("scheduled" to jobj("date" to dateKey(at.toLocalDate()), "start" to at.hour * 60 + at.minute, "duration" to minutes)))
+        onSet(jobj("date" to dateKey(at.toLocalDate()), "start" to at.hour * 60 + at.minute, "duration" to minutes))
         start = null; time = ""; mins = ""
     }
     fun inMin(m: Long): LocalDateTime {  // from now, rounded up to the next 5 minutes
         val t = LocalDateTime.now().plusMinutes(m).withSecond(0).withNano(0)
         return t.plusMinutes(((5 - t.minute % 5) % 5).toLong())
     }
+    fun dayText(d: LocalDate) = when (d) {
+        LocalDate.now() -> "today"
+        LocalDate.now().plusDays(1) -> "tomorrow"
+        else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
+    }
+    /** The system date picker (from today on), then the time picker: any day and time ahead. */
+    fun pickDateTime() {
+        val cur = current?.let { c -> runCatching { LocalDate.parse(c.str("date")).atStartOfDay().plusMinutes(c.optInt("start").toLong()) }.getOrNull() }
+        val init = start ?: cur ?: inMin(30)
+        android.app.DatePickerDialog(ctx, { _, y, m, d ->
+            android.app.TimePickerDialog(ctx, { _, h, min -> start = LocalDateTime.of(y, m + 1, d, h, min) },
+                init.hour, init.minute, android.text.format.DateFormat.is24HourFormat(ctx)).show()
+        }, init.year, init.monthValue - 1, init.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (sc != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            val d = sc.str("date"); val st = sc.optInt("start"); val du = sc.optInt("duration", 60)
-            Muted("In the calendar: " + (if (d == dateKey()) "today" else if (d == dateKey(LocalDate.now().plusDays(1))) "tomorrow" else d) +
-                " ${fmtMin(st)}–${fmtMin((st + du) % 1440)}", Modifier.weight(1f), 12)
-            Pill("Clear", C.card) { s.updateQuest(id, mapOf("scheduled" to null)) }
+        if (current != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            val d = runCatching { LocalDate.parse(current.str("date")) }.getOrNull()
+            val st = current.optInt("start"); val du = current.optInt("duration", 60)
+            Muted("In the calendar: " + (d?.let { dayText(it) } ?: current.str("date")) + " ${fmtMin(st)}–${fmtMin((st + du) % 1440)}", Modifier.weight(1f), 12)
+            Pill("Clear", C.card) { onSet(null) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Muted("Schedule", size = 12)
@@ -378,6 +393,7 @@ fun ScheduleChips(app: QuestboardApp, q: org.json.JSONObject) {
                 val at = if (m == 0L) LocalDateTime.now().withSecond(0).withNano(0) else inMin(m)
                 Pill(label, if (start == at) C.accent else C.card) { start = at }
             }
+            Pill("Schedule…", C.accent.copy(alpha = 0.45f)) { pickDateTime() }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Muted("or today at", size = 12)
@@ -389,8 +405,7 @@ fun ScheduleChips(app: QuestboardApp, q: org.json.JSONObject) {
         start?.let { at ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.12f)).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("From ${fmtMin(at.hour * 60 + at.minute)}" + (if (at.toLocalDate() != LocalDate.now()) " tomorrow" else "") + " — for how long?",
-                    fontSize = 13.sp, color = C.text)
+                Text("From ${dayText(at.toLocalDate())}, ${fmtMin(at.hour * 60 + at.minute)} — for how long?", fontSize = 13.sp, color = C.text)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (m in listOf(15, 25, 30, 45, 60, 90, 120)) Pill(if (m < 60) "$m min" else if (m % 60 == 0) "${m / 60} h" else "${m / 60} h ${m % 60}", C.card) { plan(at, m) }
                 }
