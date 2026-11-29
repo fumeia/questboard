@@ -145,7 +145,20 @@ fun AddQuestDialog(app: QuestboardApp, quadrant: String, onDone: () -> Unit) {
     var quad by remember { mutableStateOf(quadrant) }
     var due by remember { mutableStateOf<String?>(null) }
     var scheduled by remember { mutableStateOf<org.json.JSONObject?>(null) }
-    val submit = { if (app.store.addQuest(title, quad, scheduled = scheduled, due = due?.let { jobj("date" to it) }) != null) onDone() }
+    var notes by remember { mutableStateOf("") }
+    var withSteps by remember { mutableStateOf(false) }
+    var steps by remember { mutableStateOf(listOf<String>()) }
+    var newStep by remember { mutableStateOf("") }
+    val submit = {
+        val q = app.store.addQuest(title, quad, scheduled = scheduled, due = due?.let { jobj("date" to it) })
+        if (q != null) {
+            val id = q.str("id")
+            if (notes.isNotBlank()) app.store.updateQuest(id, mapOf("notes" to notes.trim()))
+            // steps typed but not confirmed with Enter count too
+            if (withSteps) for (st in steps + listOf(newStep).filter { it.isNotBlank() }) app.store.addStep(id, st)
+            onDone()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDone, containerColor = C.surface,
         title = { Text("New quest") },
@@ -156,6 +169,33 @@ fun AddQuestDialog(app: QuestboardApp, quadrant: String, onDone: () -> Unit) {
                 Label("Quadrant"); QuadrantChips(quad) { quad = it }
                 Label("Due"); DueChips(due) { due = it }
                 Label("Schedule"); ScheduleChips("new", scheduled) { scheduled = it }
+                // steps: switch on to split the quest into sub-quests (each 10 XP, all done = bonus)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label("Steps")
+                        Muted("Split it into sub-quests, 10 XP each", size = 12)
+                    }
+                    androidx.compose.material3.Switch(withSteps, { withSteps = it }, colors = switchColors())
+                }
+                if (withSteps) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    steps.forEachIndexed { i, st ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).border(1.5.dp, Color(0x73FFFFFF), RoundedCornerShape(5.dp)))
+                            HSpace(10.dp)
+                            Text(st, fontSize = 14.sp, color = C.text, modifier = Modifier.weight(1f))
+                            IconBtn("close", { steps = steps.filterIndexed { j, _ -> j != i } }, C.muted, 14.dp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { QbIcon("plus", C.muted, 16.dp) }
+                        HSpace(10.dp)
+                        PlainField(newStep, { newStep = it }, if (steps.isEmpty()) "First step, e.g. Exercise 1" else "Add a step", Modifier.weight(1f),
+                            size = 14, onDone = { if (newStep.isNotBlank()) { steps = steps + newStep.trim(); newStep = "" } })
+                    }
+                }
+                Label("Notes")
+                PlainField(notes, { notes = it }, "Add notes…", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)
+                    .padding(horizontal = 12.dp, vertical = 10.dp), size = 14, singleLine = false)
             }
         },
         confirmButton = { TextButton(onClick = submit) { Text("Add") } },

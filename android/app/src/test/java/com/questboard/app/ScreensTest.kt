@@ -144,6 +144,8 @@ class ScreensTest {
             tapNav("Matrix")
             compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("plus")).onFirst().performClick()
             shot("14-add-quest")
+            runCatching { compose.onNode(androidx.compose.ui.test.isToggleable()).performClick() }
+            shot("15-add-quest-steps")
         }
     }
 }
