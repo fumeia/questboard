@@ -73,12 +73,12 @@ fun HabitsScreen(app: QuestboardApp, v: Int) {
     val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Habits", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Muted("A 3-day streak gives +20 % XP, a 7-day streak +50 %.")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Habits", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                    Pill("+ New", C.accent.copy(alpha = 0.45f)) { adding = true }
                 }
-                Pill("New habit", C.accent) { adding = true }
+                Muted("3-day streak: +20 % XP · 7-day streak: +50 %", size = 12)
             }
         }
         if (habits.isEmpty()) item { Muted("No habits yet. Add one you want to do every day — reading, water, workout…", Modifier.padding(top = 20.dp), 14) }
@@ -179,15 +179,13 @@ fun ShopScreen(app: QuestboardApp, v: Int) {
     var confirm by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        QbIcon("coin", C.gold, 24.dp); HSpace(6.dp)
-                        Text("$balance coins", color = C.gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                    }
-                    Muted("Coins = XP earned minus what you spent. Your level never goes down.")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    QbIcon("coin", C.gold, 24.dp); HSpace(6.dp)
+                    Text("$balance coins", color = C.gold, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                    Pill("+ New", C.accent.copy(alpha = 0.45f)) { adding = true }
                 }
-                Pill("New reward", C.accent) { adding = true }
+                Muted("Coins are XP you have not spent yet; spending never lowers your level.", size = 12)
             }
         }
         items(rewards, key = { it.str("id") }) { r ->

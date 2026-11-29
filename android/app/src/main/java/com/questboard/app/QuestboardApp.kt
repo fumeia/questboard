@@ -12,7 +12,7 @@ import com.questboard.app.sys.CalendarRepo
 import com.questboard.app.sys.Notifier
 
 /** Single place that owns all long-lived objects (no DI framework, keeps the APK small). */
-class QuestboardApp : Application() {
+open class QuestboardApp : Application() {  // open: the screenshot test starts a subclass with a test WorkManager
     lateinit var settings: Settings
     lateinit var log: Logger
     lateinit var api: Api

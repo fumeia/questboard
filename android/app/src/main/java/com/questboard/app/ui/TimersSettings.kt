@@ -52,6 +52,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Switches in the app's colours (the default gave a dark purple thumb). */
+@Composable
+fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = C.accent,
+    uncheckedThumbColor = C.muted, uncheckedTrackColor = C.surface, uncheckedBorderColor = C.line)
+
 // ------------------------------------------------------------------- timers
 
 private data class Preset(val label: String, val kind: String, val min: Int)
@@ -168,7 +173,7 @@ fun TimersScreen(app: QuestboardApp, v: Int, now: Long) {
                         Text("Break after each Focus", fontSize = 14.sp)
                         Muted("Starts a ${st.breakMin} min break by itself when a Focus timer ends", size = 12)
                     }
-                    Switch(autoBreak, {
+                    Switch(autoBreak, colors = switchColors(), onCheckedChange = {
                         autoBreak = it; st.autoBreak = it; s.autoBreakMin = if (it) st.breakMin else 0
                     })
                 }
@@ -214,7 +219,9 @@ private fun TimerCard(app: QuestboardApp, t: Timer, now: Long, picking: Boolean,
                 Pill("+5 min", C.surface) { s.extendTimer(t.id, 5 * 60_000L) }
                 Pill("+15 min", C.surface) { s.extendTimer(t.id, 15 * 60_000L) }
             }
-            if (t.kind != "break") Pill(t.questId?.let { "↳ " + (s.timerLabel(it, t.stepId) ?: "quest") } ?: "Link a quest", C.surface, onClick = onPick)
+            // the linked quest, unless the label already is its name (it was shown twice)
+            val linked = t.questId?.let { s.timerLabel(it, t.stepId) }
+            if (t.kind != "break" && (linked == null || linked != t.label)) Pill(linked?.let { "↳ $it" } ?: "Link a quest", C.surface, onClick = onPick)
         }
         if (t.finished && t.kind == "pomodoro") Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             QbIcon("sparkle", C.gold, 14.dp); Muted("+10 XP earned", size = 12)
@@ -343,6 +350,6 @@ fun SettingsScreen(app: QuestboardApp, onBack: () -> Unit) {
 private fun ToggleRow(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Switch(value, onChange)
+        Switch(value, onChange, colors = switchColors())
     }
 }

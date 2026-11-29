@@ -222,25 +222,23 @@ class MainActivity : ComponentActivity() {
             // the badge explains itself: a tap opens the Level screen (ranks, where XP comes from, achievements)
             Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { tab.value = "level" }, verticalAlignment = Alignment.CenterVertically) {
                 // the level in a ring that fills toward the next level; the numbers are on the Level screen
+                // the rank's name is on the Level screen: here it pushed the focus time out of sight
                 LevelRing(info.level, info.frac)
-                HSpace(6.dp)
-                Text(rankName(info.level), color = C.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 110.dp))
             }
-            HSpace(10.dp)
+            HSpace(12.dp)
             Row(Modifier.clickable { tab.value = "shop" }, verticalAlignment = Alignment.CenterVertically) {
                 QbIcon("coin", C.gold, 15.dp); HSpace(3.dp)
                 Text("${s.balance}", color = C.gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
             val streak = remember(v) { s.streak() }
             if (streak > 0) {
-                HSpace(10.dp); QbIcon("flame", C.orange, 15.dp); HSpace(2.dp)
+                HSpace(12.dp); QbIcon("flame", C.orange, 15.dp); HSpace(2.dp)
                 Text("${streak}d", color = C.orange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
             // focus today, nothing else (target and details are on the Level screen); green once the daily target is reached
             val focus = fmtSpent(s.focusOn(now = now)).ifEmpty { "0m" }
             val hit = remember(v) { s.dailyHit() }
-            HSpace(10.dp); QbIcon("stopwatch", if (hit) C.green else C.muted, 14.dp); HSpace(3.dp)
+            HSpace(12.dp); QbIcon("stopwatch", if (hit) C.green else C.muted, 14.dp); HSpace(3.dp)
             Text(focus, color = if (hit) C.green else C.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
             HSpace(6.dp)
           }
@@ -268,17 +266,16 @@ class MainActivity : ComponentActivity() {
         val goals = remember(v) { s.goals().filter { !it.optBoolean("done") && it.str("targetDate").isNotEmpty() && it.str("targetDate") >= today }
             .sortedBy { it.str("targetDate") } }
         if (goals.isEmpty()) return
-        LazyRow(Modifier.fillMaxWidth().background(C.surface).padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+        LazyRow(Modifier.fillMaxWidth().background(C.surface).padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            item { QbIcon("target", C.muted, 14.dp) }
             items(goals, key = { it.str("id") }) { g ->
                 val pace = s.goalPace(g.str("id"), now)
                 val days = pace?.daysLeft ?: 0L
                 val bg = when { pace != null && !pace.onTrack -> C.red.copy(alpha = 0.4f); days <= 7 -> C.orange.copy(alpha = 0.3f); else -> C.card }
                 Row(Modifier.clip(RoundedCornerShape(50)).background(bg).clickable { UiBus.openGoal.value = g.str("id"); tab.value = "progress" }
-                    .padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.str("title"), fontSize = 12.sp, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
-                    HSpace(6.dp)
+                    .padding(horizontal = 9.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.str("title"), fontSize = 12.sp, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 84.dp))
+                    HSpace(5.dp)
                     Text(if (days == 0L) "today" else "${days}d", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.text)
                 }
             }

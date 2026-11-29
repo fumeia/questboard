@@ -37,6 +37,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.questboard.app.data.dueInDays
 import com.questboard.app.data.str
 import org.json.JSONObject
@@ -100,20 +102,43 @@ fun Bar(frac: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 5
 }
 
 @Composable
-fun Check(done: Boolean, onClick: () -> Unit) {
+fun Check(done: Boolean, size: Dp = 24.dp, onClick: () -> Unit) {
     Box(
-        Modifier.size(24.dp).clip(RoundedCornerShape(7.dp))
+        Modifier.size(size).clip(RoundedCornerShape(7.dp))
             .background(if (done) C.green else Color.Transparent)
             .border(2.dp, if (done) C.green else Color(0x73FFFFFF), RoundedCornerShape(7.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { if (done) QbIcon("check", Color.White, 16.dp) }
+    ) { if (done) QbIcon("check", Color.White, size * 2 / 3) }
+}
+
+/** Quest titles are mostly German: hyphenate long words ("Quanten-mechanik") instead of breaking them anywhere. */
+val TitleStyle = androidx.compose.ui.text.TextStyle(hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
+    lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph, localeList = androidx.compose.ui.text.intl.LocaleList("de"))
+
+/** Small heading above a group of controls (instead of a label squeezed in front of the chips). */
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier) =
+    Text(text.uppercase(), color = C.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = modifier)
+
+/** A text field without a box: the text itself is the control (titles, notes, "add a step"). */
+@Composable
+fun PlainField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, size: Int = 15,
+               bold: Boolean = false, singleLine: Boolean = true, onDone: (() -> Unit)? = null) {
+    val style = androidx.compose.ui.text.TextStyle(color = C.text, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+    androidx.compose.foundation.text.BasicTextField(value, onChange, modifier, singleLine = singleLine, maxLines = if (singleLine) 1 else 8,
+        textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(C.accent),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (singleLine) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
+        decorationBox = { inner ->
+            Box { if (value.isEmpty()) Text(placeholder, style = style.copy(color = C.muted, fontWeight = FontWeight.Normal)); inner() }
+        })
 }
 
 /** The level number in a circle whose outline fills up (gold) toward the next level: progress without numbers. */
 @Composable
 fun LevelRing(level: Int, frac: Float, size: Dp = 32.dp, fontSize: Int = 13) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).semantics { contentDescription = "level" }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val stroke = (this.size.minDimension / 11f).coerceAtLeast(2.5f * density)
             val inset = stroke / 2
@@ -172,31 +197,26 @@ fun QuestRow(q: JSONObject, timeLabel: String, running: Boolean, onOpen: () -> U
              showDot: Boolean = false, compact: Boolean = false) {
     val ctx = LocalContext.current
     val done = q.optBoolean("done")
-    val rpg = isRpg(q)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(vertical = 4.dp, horizontal = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Check(done, onCheck)
+    val rpg = isRpg(q)  // the game button at the end says it; no extra icon before the title
+    // line 1 holds only what you tap: the check box, the title (it gets all the width) and play / open game
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).padding(vertical = 3.dp, horizontal = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+            Check(done, if (compact) 20.dp else 24.dp, onCheck)
             if (showDot) Dot(C.quad(q.str("quadrant")))
-            if (rpg) QbIcon("game", C.muted, 13.dp)
-            Text(rowTitle(q), color = if (done) C.muted else C.text, fontSize = 14.sp, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            val steps = q.optJSONArray("steps")
-            if (steps != null && steps.length() > 0) {
-                val d = (0 until steps.length()).count { steps.getJSONObject(it).optBoolean("done") }
-                Text("$d/${steps.length()}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (d == steps.length()) C.green else C.muted)
-            }
-            if (running && timeLabel.isNotEmpty()) Text(timeLabel, color = C.green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(rowTitle(q), color = if (done) C.muted else C.text, fontSize = 14.sp, maxLines = 2, lineHeight = 17.sp,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = TitleStyle)
             if (!done) {
                 val link = q.str("link")
-                if (rpg && link.isNotEmpty()) Box(Modifier.size(30.dp).clip(CircleShape).clickable {
+                if (rpg && link.isNotEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).clickable {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
                 }, contentAlignment = Alignment.Center) { QbIcon("game", C.text, 16.dp) }
-                else Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                else Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
                     QbIcon(if (running) "pause" else "play", if (running) C.green else C.muted, 16.dp)
                 }
             }
         }
         val chips = mutableListOf<@Composable () -> Unit>()
+        if (running && timeLabel.isNotEmpty()) chips += { Chip("● $timeLabel", C.green) }
         val dd = if (done) null else dueInDays(q)
         if (dd != null) {
             val (txt, col) = when {
@@ -213,6 +233,10 @@ fun QuestRow(q: JSONObject, timeLabel: String, running: Boolean, onOpen: () -> U
         val sc = q.optJSONObject("scheduled")
         if (sc != null && sc.has("start")) chips += { Chip(fmtMin(sc.optInt("start")), C.accent) }
         val steps = q.optJSONArray("steps")
+        if (steps != null && steps.length() > 0) {
+            val d = (0 until steps.length()).count { steps.getJSONObject(it).optBoolean("done") }
+            chips += { Chip("$d/${steps.length()} steps", if (d == steps.length()) C.green else C.muted) }
+        }
         val ext = q.optJSONObject("progress")  // integration progress (Physics RPG: exercises done of all)
         if ((steps == null || steps.length() == 0) && ext != null && ext.optInt("total") > 0) {
             val d = ext.optInt("done").coerceIn(0, ext.optInt("total"))
@@ -221,7 +245,8 @@ fun QuestRow(q: JSONObject, timeLabel: String, running: Boolean, onOpen: () -> U
         if (!running && timeLabel.isNotEmpty()) chips += { Muted(timeLabel, size = 11) }
         val shown = if (compact) chips.take(2) else chips
         val notion = !compact && q.str("source") == "notion"
-        if (shown.isNotEmpty() || notion) Row(Modifier.padding(start = if (showDot) 46.dp else 30.dp, top = 2.dp),
+        val indent = (if (compact) 26 else 32) + (if (showDot) 14 else 0)
+        if (shown.isNotEmpty() || notion) Row(Modifier.padding(start = indent.dp, top = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             for (c in shown) c()
             if (notion) QbIcon("book", C.muted, 12.dp)

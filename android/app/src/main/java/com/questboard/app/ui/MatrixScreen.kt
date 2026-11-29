@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.questboard.app.QuestboardApp
@@ -81,13 +82,18 @@ fun MatrixScreen(app: QuestboardApp, v: Int, now: Long) {
                     val col = C.quad(quad.id)
                     Column(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.08f))
                         .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(8.dp)) {
+                        // one line each: title + open count + add; the subtitle no longer wraps (the XP per quest is in the quest)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(quad.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.text)
-                                Muted("${quad.subtitle} · ${quad.xp} XP", size = 10)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(quad.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.text)
+                                    val open = quests.count { !it.optBoolean("done") }
+                                    if (open > 0) { HSpace(6.dp); Text("$open", color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                                }
+                                Text(quad.subtitle, color = C.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(col.copy(alpha = 0.3f)).clickable { adding = quad.id },
-                                contentAlignment = Alignment.Center) { QbIcon("plus", C.text, 14.dp) }
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(col.copy(alpha = 0.22f)).clickable { adding = quad.id },
+                                contentAlignment = Alignment.Center) { QbIcon("plus", C.text, 13.dp) }
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             if (quests.isEmpty()) item { Muted(if (quad.id == "q4") "Nothing to drop" else "No quests yet", Modifier.padding(top = 8.dp)) }
@@ -145,11 +151,11 @@ fun AddQuestDialog(app: QuestboardApp, quadrant: String, onDone: () -> Unit) {
         title = { Text("New quest") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, singleLine = true, placeholder = { Text("What needs doing?") },
+                OutlinedTextField(title, { title = it }, singleLine = true, placeholder = { Text("What needs doing?") }, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }))
-                QuadrantChips(quad) { quad = it }
-                DueChips(due) { due = it }
-                ScheduleChips("new", scheduled) { scheduled = it }
+                Label("Quadrant"); QuadrantChips(quad) { quad = it }
+                Label("Due"); DueChips(due) { due = it }
+                Label("Schedule"); ScheduleChips("new", scheduled) { scheduled = it }
             }
         },
         confirmButton = { TextButton(onClick = submit) { Text("Add") } },
@@ -170,7 +176,6 @@ fun DueChips(selected: String?, onPick: (String?) -> Unit) {
     val ctx = LocalContext.current
     val quick = listOf("Today" to 0L, "Tomorrow" to 1L, "+1 week" to 7L)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Muted("Due", size = 12)
         for ((label, d) in quick) {
             val key = dateKey(today.plusDays(d))
             Pill(label, if (selected == key) C.accent else C.card) { onPick(if (selected == key) null else key) }
@@ -178,7 +183,7 @@ fun DueChips(selected: String?, onPick: (String?) -> Unit) {
         // any date: the system date picker, opening on the current due date (or today)
         val custom = selected != null && selected !in quick.map { dateKey(today.plusDays(it.second)) }
         val shown = selected?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        Pill(if (custom && shown != null) shown.format(DateTimeFormatter.ofPattern("EEE d.M.yyyy")) else "Pick date…", if (custom) C.accent else C.card) {
+        Pill(if (custom && shown != null) shown.format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)) else "Pick…", if (custom) C.accent else C.card) {
             val start = shown ?: today
             android.app.DatePickerDialog(ctx, { _, y, m, d -> onPick(dateKey(LocalDate.of(y, m + 1, d))) }, start.year, start.monthValue - 1, start.dayOfMonth).show()
         }
@@ -205,11 +210,11 @@ fun QuestSheet(app: QuestboardApp, id: String, v: Int, now: Long, onClose: () ->
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
             .navigationBarsPadding().imePadding().padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Check(q.optBoolean("done")) { s.setDone(id, !q.optBoolean("done")) }
-                HSpace(10.dp)
-                OutlinedTextField(title, { title = it }, singleLine = true, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { saveText() }))
+            // the title itself is the text field (no box); tap it to rename
+            Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.padding(top = 2.dp)) { Check(q.optBoolean("done")) { s.setDone(id, !q.optBoolean("done")) } }
+                HSpace(12.dp)
+                PlainField(title, { title = it }, "Quest title", Modifier.weight(1f), size = 20, bold = true, singleLine = false)
             }
             // the things you came here to do, right under the title
             if (!q.optBoolean("done")) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -226,28 +231,37 @@ fun QuestSheet(app: QuestboardApp, id: String, v: Int, now: Long, onClose: () ->
                     }
                 }
             }
-            OutlinedTextField(notes, { notes = it }, placeholder = { Text("Notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             val reviews = rpgReviews(q)
             if (reviews > 0) Chip("$reviews review${if (reviews == 1) "" else "s"} due in the game: do those first", C.orange)
-            s.extProgress(q)?.let { p ->
-                Text(p.text, color = C.text, fontSize = 13.sp)
+            s.extProgress(q)?.let { p -> Muted(p.text, size = 13) }
+            // where it goes and when: a small heading over each row of choices
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Label("Quadrant"); QuadrantChips(q.str("quadrant")) { s.updateQuest(id, mapOf("quadrant" to it)) } }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Label("Goal"); GoalChips(app, q) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Due")
+                DueChips(q.optJSONObject("due")?.str("date")?.ifEmpty { null }) { d -> s.updateQuest(id, mapOf("due" to d?.let { jobj("date" to it) })) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Schedule")
+                ScheduleChips(id, q.optJSONObject("scheduled")) { s.updateQuest(id, mapOf("scheduled" to it)) }
             }
             StepsEditor(app, q, now)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                QbIcon("sparkle", C.gold, 14.dp); HSpace(4.dp); Muted("${questXp(q)} XP", size = 13)
-                HSpace(14.dp); QbIcon("stopwatch", C.muted, 14.dp); HSpace(4.dp)
-                Muted(fmtSpent(s.questTimeMs(q, now)).ifEmpty { "no time yet" }, size = 13)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label("Notes")
+                PlainField(notes, { notes = it }, "Add notes…", Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)
+                    .padding(horizontal = 12.dp, vertical = 10.dp), size = 14, singleLine = false)
             }
-            QuadrantChips(q.str("quadrant")) { s.updateQuest(id, mapOf("quadrant" to it)) }
-            GoalChips(app, q)
-            DueChips(q.optJSONObject("due")?.str("date")?.ifEmpty { null }) { d -> s.updateQuest(id, mapOf("due" to d?.let { jobj("date" to it) })) }
-            ScheduleChips(id, q.optJSONObject("scheduled")) { s.updateQuest(id, mapOf("scheduled" to it)) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // footer: what it is worth, delete, done
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                QbIcon("sparkle", C.gold, 14.dp); HSpace(4.dp); Muted("${questXp(q)} XP", size = 13)
+                val spent = fmtSpent(s.questTimeMs(q, now))
+                if (spent.isNotEmpty()) { HSpace(12.dp); QbIcon("stopwatch", C.muted, 14.dp); HSpace(4.dp); Muted(spent, size = 13) }
+                Spacer(Modifier.weight(1f))
                 // one tap; "Undo" shows for a few seconds (and Recently deleted keeps it 30 days)
-                Pill("Delete", Color.Transparent, C.red) {
+                TextButton(onClick = {
                     saveText(); s.deleteQuest(id); onClose()
                     showUndo("Deleted “${q.str("title")}”") { s.restoreQuest(id) }
-                }
+                }) { Text("Delete", color = C.red) }
                 TextButton(onClick = { saveText(); onClose() }) { Text("Done") }
             }
             Spacer(Modifier.height(4.dp))
@@ -261,9 +275,8 @@ fun GoalChips(app: QuestboardApp, q: org.json.JSONObject) {
     val id = q.str("id")
     val current = q.str("goalId")
     val goals = app.store.goals().filter { !it.optBoolean("done") || it.str("id") == current }
-    if (goals.isEmpty()) { Muted("Goal — create long-term goals on the Progress tab, then link quests here", size = 12); return }
+    if (goals.isEmpty()) { Muted("Create long-term goals on the Progress tab, then link quests here.", size = 12); return }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Muted("Goal", size = 12)
         for (g in goals) {
             val gid = g.str("id")
             Pill(g.str("title"), if (gid == current) C.green.copy(alpha = 0.45f) else C.card) {
@@ -281,39 +294,45 @@ fun StepsEditor(app: QuestboardApp, q: org.json.JSONObject, now: Long) {
     val steps = s.steps(q)
     var newStep by remember(id) { mutableStateOf("") }
     var goalMenuFor by remember(id) { mutableStateOf<String?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Muted(if (steps.isEmpty()) "Steps — split it up (each step 10 XP, finishing all: +${com.questboard.app.data.groupBonus(q)} bonus)"
-              else "Steps ${steps.count { it.optBoolean("done") }}/${steps.size} · finishing all: +${com.questboard.app.data.groupBonus(q)} bonus", size = 12)
-        for (st in steps) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("Steps")
+            if (steps.isNotEmpty()) { HSpace(8.dp); Muted("${steps.count { it.optBoolean("done") }}/${steps.size} · +${com.questboard.app.data.groupBonus(q)} XP when all are done", size = 12) }
+        }
+        for (st in steps) Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             val sid = st.str("id")
             val done = st.optBoolean("done")
             val running = s.isStepRunning(id, sid)
             val goal = s.getGoal(st.str("goalId"))
-            Check(done) { s.toggleStep(id, sid) }
-            HSpace(8.dp)
+            Check(done, 22.dp) { s.toggleStep(id, sid) }
+            HSpace(10.dp)
             Column(Modifier.weight(1f)) {
                 Text(st.str("title"), fontSize = 14.sp, color = if (done) C.muted else C.text)
                 val spent = fmtSpent(s.stepTimeMs(id, sid, now))
-                val meta = listOfNotNull(goal?.str("title"), spent.ifEmpty { null }).joinToString(" · ")
+                val meta = listOfNotNull(goal?.let { "★ " + it.str("title") }, spent.ifEmpty { null }).joinToString(" · ")
                 if (meta.isNotEmpty()) Muted(meta, size = 11)
             }
             if ((!done || running) && !isRpg(q)) IconBtn(if (running) "pause" else "target",
                 { s.toggleStepPomodoro(id, sid, app.settings.pomodoroMin) }, if (running) C.green else C.violet, 16.dp)
+            // goal link and remove live in one small menu instead of two icons on every row
             Box {
-                IconBtn("star", { goalMenuFor = sid }, if (goal != null) C.gold else C.muted, 16.dp)
+                Box(Modifier.size(36.dp).clip(CircleShape).clickable { goalMenuFor = sid }, contentAlignment = Alignment.Center) {
+                    Text("⋯", color = C.muted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
                 DropdownMenu(expanded = goalMenuFor == sid, onDismissRequest = { goalMenuFor = null }) {
-                    DropdownMenuItem(text = { Text("No goal") }, onClick = { s.setStepGoal(id, sid, null); goalMenuFor = null })
                     for (g in s.goals().filter { !it.optBoolean("done") })
-                        DropdownMenuItem(text = { Text((if (g.str("id") == st.str("goalId")) "✓ " else "") + g.str("title")) },
-                            onClick = { s.setStepGoal(id, sid, g.str("id")); goalMenuFor = null })
+                        DropdownMenuItem(text = { Text((if (g.str("id") == st.str("goalId")) "★ " else "☆ ") + g.str("title")) },
+                            onClick = { s.setStepGoal(id, sid, if (g.str("id") == st.str("goalId")) null else g.str("id")); goalMenuFor = null })
+                    DropdownMenuItem(text = { Text("Remove step", color = C.red) }, onClick = { s.deleteStep(id, sid); goalMenuFor = null })
                 }
             }
-            IconBtn("close", { s.deleteStep(id, sid) }, C.muted, 14.dp)
         }
-        OutlinedTextField(newStep, { newStep = it }, singleLine = true, placeholder = { Text("Add a step, e.g. Exercise 1") },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { s.addStep(id, newStep); newStep = "" }))
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { QbIcon("plus", C.muted, 16.dp) }
+            HSpace(10.dp)
+            PlainField(newStep, { newStep = it }, "Add a step", Modifier.weight(1f), size = 14,
+                onDone = { if (newStep.isNotBlank()) { s.addStep(id, newStep); newStep = "" } })
+        }
     }
 }
 
@@ -348,19 +367,18 @@ fun RecentlyDeletedDialog(app: QuestboardApp, v: Int, onClose: () -> Unit) {
 }
 
 /**
- * Put a quest into the calendar: when (now, in 15 / 30 min, in 1 h, a typed time today, or "Schedule…" = the date picker
- * and then the time picker, for any day ahead), then how long (15 min to 2 h, or typed minutes). Shows where it is
+ * Put a quest into the calendar: when (now, +15 / +30 min, +1 h, or "Pick day & time…" = the date picker and then the
+ * time picker, for any day ahead), then how long (15 min to 2 h, or typed minutes). Shows where it is
  * scheduled now, with Clear. Used in the quest sheet and in the New quest dialog (key = quest id or "new").
  */
 @Composable
 fun ScheduleChips(key: String, current: org.json.JSONObject?, onSet: (org.json.JSONObject?) -> Unit) {
     val ctx = LocalContext.current
     var start by remember(key) { mutableStateOf<LocalDateTime?>(null) }  // picked start, waiting for the length
-    var time by remember(key) { mutableStateOf("") }
     var mins by remember(key) { mutableStateOf("") }
     fun plan(at: LocalDateTime, minutes: Int) {
         onSet(jobj("date" to dateKey(at.toLocalDate()), "start" to at.hour * 60 + at.minute, "duration" to minutes))
-        start = null; time = ""; mins = ""
+        start = null; mins = ""
     }
     fun inMin(m: Long): LocalDateTime {  // from now, rounded up to the next 5 minutes
         val t = LocalDateTime.now().plusMinutes(m).withSecond(0).withNano(0)
@@ -388,19 +406,11 @@ fun ScheduleChips(key: String, current: org.json.JSONObject?, onSet: (org.json.J
             Pill("Clear", C.card) { onSet(null) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Muted("Schedule", size = 12)
-            for ((label, m) in listOf("Now" to 0L, "in 15 min" to 15L, "in 30 min" to 30L, "in 1 h" to 60L)) {
+            for ((label, m) in listOf("Now" to 0L, "+15 min" to 15L, "+30 min" to 30L, "+1 h" to 60L)) {
                 val at = if (m == 0L) LocalDateTime.now().withSecond(0).withNano(0) else inMin(m)
                 Pill(label, if (start == at) C.accent else C.card) { start = at }
             }
-            Pill("Schedule…", C.accent.copy(alpha = 0.45f)) { pickDateTime() }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Muted("or today at", size = 12)
-            OutlinedTextField(time, { time = it }, singleLine = true, placeholder = { Text("14:30") }, modifier = Modifier.size(110.dp, 56.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = {
-                    parseHm(time)?.let { m -> start = LocalDate.now().atStartOfDay().plusMinutes(m.toLong()) }
-                }))
+            Pill("Pick…", C.accent.copy(alpha = 0.45f)) { pickDateTime() }
         }
         start?.let { at ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.accent.copy(alpha = 0.12f)).padding(8.dp),

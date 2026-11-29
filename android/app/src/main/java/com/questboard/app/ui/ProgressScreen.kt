@@ -68,25 +68,17 @@ fun ProgressScreen(app: QuestboardApp, v: Int, now: Long) {
     val wanted = UiBus.openGoal.value
     LaunchedEffect(wanted) { if (wanted != null) { expanded = expanded + wanted; UiBus.openGoal.value = null } }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // goals first (they are what the week is for); the week's numbers are in Stats below, with last week beside them
         item {
-            Text("This week", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 10.dp))
-            Row(Modifier.padding(top = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((icon, value, caption) in listOf(
-                    Triple("stopwatch", dur(review.focusThis), "focus · was ${dur(review.focusPrev)}"),
-                    Triple("check", "${review.questsThis}", "quests · was ${review.questsPrev}"),
-                    Triple("star", "${review.goalsReached}", "goals reached"),
-                    Triple("flame", "${review.streak}d", "streak"),
-                )) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(C.card).padding(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { QbIcon(icon, C.muted, 13.dp); HSpace(4.dp)
-                        Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, softWrap = false) }
-                    Muted(caption, size = 10)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Goals", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 10.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card).padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    QbIcon("plus", C.muted, 16.dp); HSpace(10.dp)
+                    PlainField(newGoal, { newGoal = it }, "New goal, e.g. 5.5 in QM 1", Modifier.weight(1f), size = 14,
+                        onDone = { s.addGoal(newGoal)?.let { expanded = expanded + it.str("id") }; newGoal = "" })
                 }
             }
-            Text("Goals", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-            OutlinedTextField(newGoal, { newGoal = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                placeholder = { Text("New long-term goal, e.g. Pass the semester") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { s.addGoal(newGoal)?.let { expanded = expanded + it.str("id") }; newGoal = "" }))
         }
         if (goals.isEmpty()) item {
             Muted("No goals yet. Add one, then link quests — or single steps — to it from a quest's details. Reaching a goal: +$GOAL_XP XP.", size = 13)
@@ -95,7 +87,7 @@ fun ProgressScreen(app: QuestboardApp, v: Int, now: Long) {
             val gid = g.str("id")
             GoalCard(app, g, now, gid in expanded, { expanded = if (gid in expanded) expanded - gid else expanded + gid }) { openQuest = it }
         }
-        item { StatsBlock(app, v) }
+        item { StatsBlock(app, v, review) }
         item { Box(Modifier.height(12.dp)) }
     }
     openQuest?.let { id -> QuestSheet(app, id, v, now) { openQuest = null } }
@@ -118,7 +110,7 @@ private fun dayLabel(key: String): String {
 
 /** Stats: range (week / 30 days / all time), totals, a chart (bars by goal per day, or the heatmap for all time), time per goal. */
 @Composable
-private fun StatsBlock(app: QuestboardApp, v: Int) {
+private fun StatsBlock(app: QuestboardApp, v: Int, review: Store.WeekReview) {
     val s = app.store
     var range by remember { mutableIntStateOf(7) }
     var picked by remember(range) { mutableStateOf<String?>(null) }
@@ -134,14 +126,17 @@ private fun StatsBlock(app: QuestboardApp, v: Int) {
         val perDay = remember(v, range) { s.focusPerDay() }
         val days = if (range > 0) range else perDay.keys.filter { (perDay[it] ?: 0) > 0 }.minOrNull()
             ?.let { (java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()) + 1).toInt() } ?: 1
-        // equal tiles: caption with its icon on top, the number below on one line (long times no longer wrap)
+        // equal tiles: the number on top, one short caption below (in the week view: how last week compares)
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((icon, value, caption) in listOf(
-                Triple("stopwatch", dur(st.focusMs), "focus"), Triple("sun", dur(st.focusMs / days.coerceAtLeast(1)), "avg per day"),
-                Triple("sparkle", "${st.xp}", "XP"), Triple("check", "${st.questsDone}", "quests done"),
-            )) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(C.card).padding(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { QbIcon(icon, C.muted, 12.dp); HSpace(3.dp); Muted(caption, size = 10) }
-                Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+            val week = range == 7
+            for ((value, caption) in listOf(
+                dur(st.focusMs) to (if (week) "focus · was ${dur(review.focusPrev)}" else "focus"),
+                dur(st.focusMs / days.coerceAtLeast(1)) to "per day",
+                "${st.xp}" to "XP",
+                "${st.questsDone}" to (if (week) "quests · was ${review.questsPrev}" else "quests"),
+            )) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(C.card).padding(horizontal = 8.dp, vertical = 10.dp)) {
+                Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, softWrap = false)
+                Text(caption, color = C.muted, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
